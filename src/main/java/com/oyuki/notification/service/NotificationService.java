@@ -6,6 +6,9 @@ import com.oyuki.notification.enums.NotificationType;
 import com.oyuki.notification.repository.NotificationRepository;
 import com.oyuki.user.entity.User;
 import com.oyuki.user.repository.UserRepository;
+import com.oyuki.auth.service.TermiiSmsService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,18 +19,23 @@ import java.util.List;
 @Service
 public class NotificationService {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final TermiiSmsService termiiSmsService;
 
     public NotificationService(
             NotificationRepository notificationRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            TermiiSmsService termiiSmsService
     ) {
         this.notificationRepository =
                 notificationRepository;
 
         this.userRepository =
                 userRepository;
+        this.termiiSmsService = termiiSmsService;
     }
 
     /*
@@ -66,6 +74,7 @@ public class NotificationService {
                 notificationRepository.save(
                         notification
                 );
+        sendSmsBestEffort(recipient, title, message);
 
         return NotificationResponse.from(
                 savedNotification
@@ -110,6 +119,7 @@ public class NotificationService {
                 notificationRepository.save(
                         notification
                 );
+        sendSmsBestEffort(recipient, title, message);
 
         return NotificationResponse.from(
                 savedNotification
@@ -271,6 +281,20 @@ public class NotificationService {
                         referenceType,
                         referenceId
                 );
+    }
+
+    /** SMS is best-effort: a provider outage must never undo an in-app notification. */
+    private void sendSmsBestEffort(User recipient, String title, String message) {
+        if (recipient == null || recipient.getPhoneNumber() == null
+                || recipient.getPhoneNumber().isBlank() || !termiiSmsService.isEnabled()) return;
+        try {
+            String sms = (title == null ? "Oyuki update" : title.trim()) + ": "
+                    + (message == null ? "You have a new notification." : message.trim());
+            if (sms.length() > 450) sms = sms.substring(0, 447) + "...";
+            termiiSmsService.send(recipient.getPhoneNumber(), sms);
+        } catch (Exception ex) {
+            log.warn("Could not send SMS notification to user {}: {}", recipient.getId(), ex.getMessage());
+        }
     }
 
     private Notification createNotificationEntity(

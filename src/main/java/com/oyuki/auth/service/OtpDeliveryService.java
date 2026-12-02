@@ -25,13 +25,13 @@ public class OtpDeliveryService {
     private static final String RESEND_EMAIL_URL =
             "https://api.resend.com/emails";
 
-    private final TwilioVerifyService twilioVerifyService;
+    private final TermiiSmsService termiiSmsService;
     private final HttpClient httpClient;
     private final String resendApiKey;
     private final String senderEmail;
 
     public OtpDeliveryService(
-            TwilioVerifyService twilioVerifyService,
+            TermiiSmsService termiiSmsService,
 
             @Value("${resend.api-key:}")
             String resendApiKey,
@@ -39,8 +39,8 @@ public class OtpDeliveryService {
             @Value("${resend.from-email:}")
             String senderEmail
     ) {
-        this.twilioVerifyService =
-                twilioVerifyService;
+        this.termiiSmsService =
+                termiiSmsService;
 
         this.resendApiKey =
                 resendApiKey == null
@@ -68,7 +68,7 @@ public class OtpDeliveryService {
      * the Resend HTTPS API.
      *
      * PHONE:
-     * Twilio Verify generates and sends its own OTP.
+     * The same backend-generated OTP is sent through Termii SMS.
      */
     public String sendRegistrationOtp(
             User user,
@@ -96,8 +96,9 @@ public class OtpDeliveryService {
             return user.getEmail();
         }
 
-        twilioVerifyService.sendOtp(
-                user.getPhoneNumber()
+        termiiSmsService.send(
+                user.getPhoneNumber(),
+                "Your Oyuki verification code is " + otp + ". It expires in 10 minutes. Do not share this code."
         );
 
         return user.getPhoneNumber();
@@ -154,8 +155,9 @@ public class OtpDeliveryService {
                 cleanDestination
         );
 
-        twilioVerifyService.sendOtp(
-                user.getPhoneNumber()
+        termiiSmsService.send(
+                user.getPhoneNumber(),
+                "Your Oyuki verification code is " + otp + ". It expires in 10 minutes. Do not share this code."
         );
 
         return user.getPhoneNumber();
@@ -198,7 +200,7 @@ public class OtpDeliveryService {
      * the Resend HTTPS API.
      *
      * PHONE:
-     * Twilio Verify generates and sends its own OTP.
+     * The same backend-generated OTP is sent through Termii SMS.
      */
     public void sendPasswordResetOtp(
             User user,
@@ -233,8 +235,9 @@ public class OtpDeliveryService {
                 cleanDestination
         );
 
-        twilioVerifyService.sendOtp(
-                user.getPhoneNumber()
+        termiiSmsService.send(
+                user.getPhoneNumber(),
+                "Your Oyuki verification code is " + otp + ". It expires in 10 minutes. Do not share this code."
         );
     }
 
@@ -277,10 +280,10 @@ public class OtpDeliveryService {
             );
         }
 
-        return twilioVerifyService.verifyOtp(
-                phoneNumber,
-                submittedCode
-        );
+        // Registration and password-reset OTPs are verified against their
+        // BCrypt-hashed database tokens in AuthService/PasswordResetService.
+        // Termii is used only as the SMS transport for these locally generated codes.
+        return false;
     }
 
     /*
